@@ -165,18 +165,29 @@ class KeycloakAdminAPIClient:
             logging.root.error('KeycloakAdminAPI response unexpected: %s' % (response))
             raise KeycloakAdminAPIException('Internal server error: KeycloakAdminAPI response unexpected.')
     
+    OLD_API_GROUPS = False
     def _get_child_group_id(self, child_name: str, parent_id: str = 'root') -> str | None:
-        url = "groups" if parent_id == 'root' else "groups/"+parent_id+"/children"
+        tail = "" if self.OLD_API_GROUPS else "/children"
+        url = "groups" if parent_id == 'root' else "groups/"+parent_id + tail
         url += ("?search="+child_name)
-        response = self._GET_JSON(url)
+        try:
+            response = self._GET_JSON(url)
+        except (KeycloakAdminAPIException) as e:
+            if e.error_code == 405 and not self.OLD_API_GROUPS: 
+                logging.root.debug('Retrying with the old API...')
+                self.OLD_API_GROUPS = True
+                return self._get_child_group_id(child_name, parent_id)
+            else: raise e
+        if not isinstance(response, list):  # old API
+            response = response["subGroups"]
         for group in response:
             if group["name"] == child_name:
                 return group["id"]
         return None
 
-    def _get_group_id(self, path: str) -> str | None:
+    def _get_group_id(self, groupPath: str) -> str | None:
         logging.root.debug('Getting group id from KeycloakAdminAPI...')
-        path = path[1:]
+        path = groupPath[1:]
         levels = path.split('/')
         previous = 'root'
         for l in levels:
