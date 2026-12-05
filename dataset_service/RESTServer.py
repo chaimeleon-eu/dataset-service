@@ -1131,10 +1131,11 @@ def patchDataset(id):
             elif property == "invalidated":
                 if not isinstance(newValue, bool): raise WrongInputException("The value must be boolean.")
                 dbdatasets.setDatasetInvalidated(datasetId, newValue)
-                if newValue:
-                    LOG.debug('Removing ACL entries in dataset %s ...' % (datasetId))
-                    datasetDirName = datasetId
-                    dataset_file_system.invalidate_dataset(CONFIG.self.datasets_mount_path, datasetDirName)              
+                if newValue == True:
+                    if CONFIG.self.enable_file_system_acl_management:
+                        LOG.debug('Removing ACL entries in dataset %s ...' % (datasetId))
+                        datasetDirName = datasetId
+                        dataset_file_system.invalidate_dataset(CONFIG.self.datasets_mount_path, datasetDirName)              
                 else:  # reactivated
                     dbdatasets.setDatasetInvalidationReason(datasetId, None)  # reset invalidation reason
                 trace_details = "INVALIDATE" if newValue else "REACTIVATE"
@@ -2422,17 +2423,18 @@ def postDatasetAccess(id):
                 return setErrorResponse(400, "The user does not have a GID.")
             dbdatasetsaccess = DBDatasetAccessesOperator(db)
             if CONFIG.self.datasets_mount_path != '':
-                currentDatasets = dbdatasetsaccess.getDatasetsCurrentlyAccessedByUser(userGID)
-                # Set the user GID into the ACL of the datasets directories
-                for id in datasetIDs:
-                    if id in currentDatasets: 
-                        # We can avoid setting ACLs on currently accessed datasets (it's a high-cost operation)
-                        # This usually happens on jobs launched from a desktop (the ACLs have been already set for the desktop).
-                        continue
-                    pathsOfStudies = dbdatasets.getPathsOfStudiesFromDataset(id)
-                    LOG.debug('Setting ACLs in dataset %s for GID %s ...' % (id, userGID))
-                    datasetDirName = id
-                    dataset_file_system.give_access_to_dataset(CONFIG.self.datasets_mount_path, datasetDirName, CONFIG.self.datalake_mount_path, pathsOfStudies, userGID)
+                if CONFIG.self.enable_file_system_acl_management:
+                    currentDatasets = dbdatasetsaccess.getDatasetsCurrentlyAccessedByUser(userGID)
+                    # Set the user GID into the ACL of the datasets directories
+                    for id in datasetIDs:
+                        if id in currentDatasets: 
+                            # We can avoid setting ACLs on currently accessed datasets (it's a high-cost operation)
+                            # This usually happens on jobs launched from a desktop (the ACLs have been already set for the desktop).
+                            continue
+                        pathsOfStudies = dbdatasets.getPathsOfStudiesFromDataset(id)
+                        LOG.debug('Setting ACLs in dataset %s for GID %s ...' % (id, userGID))
+                        datasetDirName = id
+                        dataset_file_system.give_access_to_dataset(CONFIG.self.datasets_mount_path, datasetDirName, CONFIG.self.datalake_mount_path, pathsOfStudies, userGID)
 
             dbdatasetsaccess.createDatasetAccess(datasetAccessId, datasetIDs, userGID, accessType, instanceName, toolName, toolVersion, image, commandLine, 
                                                  datetime.now(), resourcesFlavor, openchallengeJobType)
@@ -2486,24 +2488,28 @@ def endDatasetAccess(id):
                 return setErrorResponse(404, "not found")    
 
             if CONFIG.self.datasets_mount_path != '':
-                userGID, datasetIDsCandidatesForRemovePermission = db_ds_accesses.getDatasetAccess(datasetAccessId)
-                db_ds_accesses.endDatasetAccess(datasetAccessId, startTime, endTime, status)
-                # collect all the datasets still accessed after the end of this datasetAccess
-                datasetIDsStillAccessedAfter = db_ds_accesses.getDatasetsCurrentlyAccessedByUser(userGID)
-                # collect all the studies still accessed after the end of this datasetAccess
-                pathsOfstudiesStillAfter = set()
-                for id in datasetIDsStillAccessedAfter:
-                    pathsOfstudiesStillAfter.update(dbdatasets.getPathsOfStudiesFromDataset(id))
+                if CONFIG.self.enable_file_system_acl_management:
+                    userGID, datasetIDsCandidatesForRemovePermission = db_ds_accesses.getDatasetAccess(datasetAccessId)
 
-                for id in datasetIDsCandidatesForRemovePermission:
-                    if id in datasetIDsStillAccessedAfter: continue  # this dataset is still accessed, skip without remove permissions
-                    datasetDirName = id
-                    LOG.debug('Removing ACLs for GID %s in dataset directory %s not accessed anymore by this user...' % (userGID, datasetDirName))
-                    dataset_file_system.remove_access_to_dataset(CONFIG.self.datasets_mount_path, datasetDirName, userGID)
-                    pathsOfStudies = set(dbdatasets.getPathsOfStudiesFromDataset(id))
-                    pathsOfStudies.difference_update(pathsOfstudiesStillAfter)  # take out the studies still accessed to avoid remove permissions on them
-                    LOG.debug('Removing ACLs for GID %s in %d studies no accessed anymore by this user...' % (userGID, len(pathsOfStudies)))
-                    dataset_file_system.remove_access_to_studies(CONFIG.self.datalake_mount_path, pathsOfStudies, userGID)
+                db_ds_accesses.endDatasetAccess(datasetAccessId, startTime, endTime, status)
+
+                if CONFIG.self.enable_file_system_acl_management:
+                    # collect all the datasets still accessed after the end of this datasetAccess
+                    datasetIDsStillAccessedAfter = db_ds_accesses.getDatasetsCurrentlyAccessedByUser(userGID)
+                    # collect all the studies still accessed after the end of this datasetAccess
+                    pathsOfstudiesStillAfter = set()
+                    for id in datasetIDsStillAccessedAfter:
+                        pathsOfstudiesStillAfter.update(dbdatasets.getPathsOfStudiesFromDataset(id))
+
+                    for id in datasetIDsCandidatesForRemovePermission:
+                        if id in datasetIDsStillAccessedAfter: continue  # this dataset is still accessed, skip without remove permissions
+                        datasetDirName = id
+                        LOG.debug('Removing ACLs for GID %s in dataset directory %s not accessed anymore by this user...' % (userGID, datasetDirName))
+                        dataset_file_system.remove_access_to_dataset(CONFIG.self.datasets_mount_path, datasetDirName, userGID)
+                        pathsOfStudies = set(dbdatasets.getPathsOfStudiesFromDataset(id))
+                        pathsOfStudies.difference_update(pathsOfstudiesStillAfter)  # take out the studies still accessed to avoid remove permissions on them
+                        LOG.debug('Removing ACLs for GID %s in %d studies no accessed anymore by this user...' % (userGID, len(pathsOfStudies)))
+                        dataset_file_system.remove_access_to_studies(CONFIG.self.datalake_mount_path, pathsOfStudies, userGID)
 
         LOG.debug('Dataset access successfully ended.')
         bottle.response.status = 204

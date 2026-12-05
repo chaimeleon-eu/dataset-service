@@ -158,6 +158,23 @@ self:
     # Usually you don't have to change this. 
     # Only set to true if you have an old datalake containing DICOM files without tag 70D1,2000 
     # or whose value is not set to a valid subproject code.
+  enable_file_system_acl_management: true
+    # File system ACLs are used to implement the access control to datasets (don't confuse with dataset's ACL concept in the API).
+    # FS ACLs are added whenever a new access is requested with POST /api/datasetAccess/<id> and it is accepted.
+    # FS ACLs are added to:
+    #  - the directory of the requested dataset
+    #  - the directories of all the studies of the dataset in the datalake
+    # and the access is given to the user's GID.
+    # And they are removed at the end of the last datasetAccess over the dataset, when PATCH /api/datasetAccess/<id>.
+    # The control with file system ACLs is needed when the entire datalake is mounted in the user's pod 
+    # in order to resolve the symlinks in the dataset directory.
+    # But when the datalake is mounted in the host (the k8s node instead of the user's pod) 
+    # because the symlinks are resolved there with BindFS, 
+    # then the user only can see/navigate to the directories (datasets and studies) where the access has been granted.
+    # Then the file system ACL management is no more needed (it is redundant) and can be disabled in case of
+    # not supported by the file system or just speed up the response for the dataset access requests 
+    # (avoid the time to write all the ACL changes on disk).
+
   eforms_file_name: "eforms.json"
   index_file_name: "index.json"
   studies_tmp_file_name: ".studies.json"
