@@ -122,7 +122,8 @@ class Config:
 
     class Tracer:
         def __init__(self, tracer: dict):
-            self.url = tracer["url"]
+            self.url = str(tracer["url"])
+            self.api_version = int(tracer["api_version"])
 
     class Zenodo:
         def __init__(self, zenodo: dict):

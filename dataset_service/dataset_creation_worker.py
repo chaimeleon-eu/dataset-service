@@ -8,7 +8,7 @@ from .storage import DB, DBDatasetsOperator, DBProjectsOperator
 from .hash import datasetHashesOperator
 from .config import Config
 from . import dataset as dataset_file_system
-from . import tracer as tracer
+from . import tracer
 
 class WrongInputException(Exception): pass
 
@@ -134,7 +134,13 @@ class dataset_creation_worker:
             json.dump(outStudies, outputStream)
 
     def run(self):
-        auth_client = AuthClient(self.config.auth.client.auth_url, self.config.auth.client.client_id, self.config.auth.client.client_secret)
+        if self.config.tracer.url == '':
+            self.log.warning("tracer.url is empty: actions will not be notified to the tracer-service.")
+            tracerClient = None
+        else:
+            authConfig = self.config.auth.client
+            authClient = AuthClient(authConfig.auth_url, authConfig.client_id, authConfig.client_secret)
+            tracerClient = tracer.Tracer(authClient, self.config.tracer)
         try:
             if self.config.self.datasets_mount_path == '':
                 self.log.warn("datasets_mount_path is empty: there is nothing to do by this job.")
@@ -143,10 +149,8 @@ class dataset_creation_worker:
 
             dataset_file_system.check_file_system(self.config.self.datalake_mount_path, self.config.self.datasets_mount_path)
 
-            if self.config.tracer.url == '':
-                self.log.warn("tracer.url is empty: actions will not be notified to the tracer-service.")
-            else: 
-                tracer.check_connection(auth_client, self.config.tracer.url)
+            if tracerClient != None:
+                tracerClient.check_connection()
 
             datasetDirName = self.datasetId
             datasetDirPath = os.path.join(self.config.self.datasets_mount_path, datasetDirName)
@@ -230,14 +234,13 @@ class dataset_creation_worker:
             # let's free the memory because it's not required anymore and the next steps still may take long time
             del dataset
             
-            if self.config.tracer.url != '' and not isExternalDataset:
+            if tracerClient != None and not isExternalDataset:
                 studiesHashes = []
                 stop = self.updateProgress("Calculating the hashes of the dataset...")
                 if stop: self._cancelProgress(); return
                 hashesOperator = datasetHashesOperator(self.config.db, self.config.self.series_hash_cache_life_days)
-                tracer.traceDatasetCreation(auth_client, self.config.tracer.url, 
-                                            datasetDirPath, self.config.self.index_file_name, self.config.self.eforms_file_name, 
-                                            self.datasetId, authorId, hashesOperator, None, studiesHashes, self.updateProgress)
+                tracerClient.traceDatasetCreation(datasetDirPath, self.config.self.index_file_name, self.config.self.eforms_file_name, 
+                                                  self.datasetId, authorId, hashesOperator, None, studiesHashes, self.updateProgress)
 
                 stop = self.updateProgress("Saving hashes in database...")
                 if stop: self._cancelProgress(); return

@@ -71,6 +71,7 @@ CONFIG = None
 AUTH_PUBLIC_KEY = None
 AUTH_CLIENT = None
 AUTH_ADMIN_CLIENT = None
+TRACER_CLIENT = None
 
 class RESTServer (bottle.ServerAdapter):
     def run(self, handler):
@@ -92,7 +93,7 @@ class RESTServer (bottle.ServerAdapter):
             self.srv.stop()
 
 def run(host, port, config: config.Config):
-    global thisRESTServer, LOG, CONFIG, AUTH_PUBLIC_KEY, AUTH_CLIENT, AUTH_ADMIN_CLIENT
+    global thisRESTServer, LOG, CONFIG, AUTH_PUBLIC_KEY, AUTH_CLIENT, AUTH_ADMIN_CLIENT, TRACER_CLIENT
     CONFIG = config
     authorization.User.roles = authorization.Roles(CONFIG.auth.token_validation.roles)
     authorization.User.client_id = CONFIG.auth.token_validation.client_id
@@ -100,6 +101,12 @@ def run(host, port, config: config.Config):
     authorization.User.PROJECT_ADMINS_GROUP_PREFIX = CONFIG.auth.token_validation.project_admins_group_prefix
     AUTH_CLIENT = AuthClient(CONFIG.auth.client.auth_url, CONFIG.auth.client.client_id, CONFIG.auth.client.client_secret)
     AUTH_ADMIN_CLIENT = keycloak.KeycloakAdminAPIClient(AUTH_CLIENT, CONFIG.auth.admin_api.url, CONFIG.auth.admin_api.client_id_to_request_user_tokens)
+    if CONFIG.tracer.url == '':
+        LOG.warning("tracer.url is empty: actions will not be notified to the tracer-service.")
+        TRACER_CLIENT = None
+    else:
+        TRACER_CLIENT = tracer.Tracer(AUTH_CLIENT, CONFIG.tracer)
+        TRACER_CLIENT.check_connection()
 
     LOG.info("Obtaining the public key from %s..." % CONFIG.auth.token_validation.token_issuer_public_keys_url)
     LOG.info("kid: %s" % CONFIG.auth.token_validation.kid)
@@ -138,11 +145,6 @@ def run(host, port, config: config.Config):
         LOG.warn("datasets_mount_path is empty: datasets will not be created on disk, they will be only stored in database.")
     else: 
         dataset_file_system.check_file_system(CONFIG.self.datalake_mount_path, CONFIG.self.datasets_mount_path)
-    
-    if CONFIG.tracer.url == '':
-        LOG.warn("tracer.url is empty: actions will not be notified to the tracer-service.")
-    else: 
-        tracer.check_connection(AUTH_CLIENT, CONFIG.tracer.url)
         
     thisRESTServer = RESTServer(host=host, port=port)
     LOG.info("Running the service in %s:%s..." % (host, port))
@@ -886,7 +888,7 @@ def getDatasetCreationStatus(id):
     return json.dumps(status)
 
 def _checkDatasetIntegrity(datasetId):
-    if CONFIG is None or AUTH_CLIENT is None: raise Exception()
+    if CONFIG is None or TRACER_CLIENT is None: raise Exception()
     if CONFIG.self.datasets_mount_path == '' or CONFIG.tracer.url == '':
         return dict(success=False, msg="Not checked: file system or tracer no configured.")
     datasetDirName = datasetId
@@ -918,9 +920,9 @@ def _checkDatasetIntegrity(datasetId):
             studiesHashes[study["studyId"]] = study["hash"]
     
     hashesOperator = hash.datasetHashesOperator(CONFIG.db, CONFIG.self.series_hash_cache_life_days)
-    wrongHash = tracer.checkDatasetIntegrity(AUTH_CLIENT, CONFIG.tracer.url, datasetId, datasetDirPath,
-                                                CONFIG.self.index_file_name, CONFIG.self.eforms_file_name,
-                                                studiesHashes, hashesOperator)
+    wrongHash = TRACER_CLIENT.checkDatasetIntegrity(datasetId, datasetDirPath,
+                                                    CONFIG.self.index_file_name, CONFIG.self.eforms_file_name,
+                                                    studiesHashes, hashesOperator)
     corrupted = (wrongHash != None)
     with DB(CONFIG.db) as db:
         DBDatasetsOperator(db).setDatasetLastIntegrityCheck(datasetId, corrupted, datetime.now())
@@ -1233,10 +1235,9 @@ def patchDataset(id):
             else:
                 return setErrorResponse(400, "invalid property")
 
-            if CONFIG.tracer.url != '' and trace_details != None and not dataset["external"]:
-                LOG.debug('Notifying to tracer-service...')
+            if TRACER_CLIENT != None and trace_details != None and not dataset["external"]:
                 # Note this tracer call is inside of "with db" because if tracer fails the database changes will be reverted (transaction rollback).
-                tracer.traceDatasetUpdate(AUTH_CLIENT, CONFIG.tracer.url, datasetId, user.uid, trace_details)
+                TRACER_CLIENT.traceDatasetUpdate(datasetId, user.uid, trace_details)
         LOG.debug('Dataset successfully updated.')
         bottle.response.status = 204
     except WrongInputException as e:
@@ -2437,13 +2438,13 @@ def postDatasetAccess(id):
                                                  datetime.now(), resourcesFlavor, openchallengeJobType)
             LOG.debug("############### %s # %s # %s # %s # %s" % (datasetAccessId, datasetIDs, userGID, image, commandLine))
 
-            if CONFIG.tracer.url != '' and not isJob:
+            if TRACER_CLIENT != None and not isJob:
                 # The accesses by jobs are stored in db to mantain the access even if the desktop is deleted and to have history of images and command lines
                 # but they are not sent to Tracer because the access by desktop is already traced.
                 idsToTrace = [ id for id in datasetIDs if not id in externalIDs ]  # external datasets are not traced
                 # Note this tracer call is inside of "with db" because if tracer fails the database changes will be reverted (transaction rollback).
-                tracer.traceDatasetsAccess(AUTH_CLIENT, CONFIG.tracer.url, idsToTrace, userId, toolName, toolVersion)
-        
+                TRACER_CLIENT.traceDatasetsAccess(idsToTrace, userId, toolName, toolVersion)
+
         LOG.debug('Dataset access granted.')
         bottle.response.status = 201
     except WrongInputException as e: return setErrorResponse(400, str(e))

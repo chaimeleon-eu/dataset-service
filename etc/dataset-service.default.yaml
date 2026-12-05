@@ -68,6 +68,7 @@ tracer:
     # The url of the tracer service for notifying dataset events. 
     # You can set it to empty to disable the notification to tracer.
     # Please note the auth.client params will be used for getting the token to access to this service.
+  api_version: 2
 
 zenodo:
   url: "https://sandbox.zenodo.org/"
