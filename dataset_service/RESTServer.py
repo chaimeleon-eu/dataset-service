@@ -142,7 +142,7 @@ def run(host, port, config: config.Config):
         raise e
 
     if CONFIG.self.datasets_mount_path == '':
-        LOG.warn("datasets_mount_path is empty: datasets will not be created on disk, they will be only stored in database.")
+        LOG.warning("datasets_mount_path is empty: datasets will not be created on disk, they will be only stored in database.")
     else: 
         dataset_file_system.check_file_system(CONFIG.self.datalake_mount_path, CONFIG.self.datasets_mount_path)
         
@@ -302,7 +302,7 @@ def postSetUI():
     output.append(final_msg)
     return output
 
-@app.route('/datalakeinfo/<file_path:re:.*\.(json)>', method='GET')
+@app.route('/datalakeinfo/<file_path:re:.*\\.(json)>', method='GET')
 def getDatalakeInfo(file_path):
     if CONFIG is None: raise Exception()
     LOG.debug("Received %s %s" % (bottle.request.method, bottle.request.path))
@@ -849,7 +849,16 @@ def relaunchDatasetCreationJob(id):
         if job:
             if k8sClient.is_running_job(job):
                 return setErrorResponse(400, "there is a creation job running for this dataset, please stop or delete it before relaunch")
-            else: k8sClient.delete_dataset_creation_job(datasetId)
+            else:
+                LOG.debug("Deleting the previous creation job for this dataset")
+                k8sClient.delete_dataset_creation_job(datasetId)
+                secondsWainting = 0
+                while job:
+                    if secondsWainting > 30: setErrorResponse(400, "the previous creation job for this dataset could not be deleted")
+                    LOG.debug("waiting 4 seconds")
+                    time.sleep(4)
+                    secondsWainting += 4
+                    job = k8sClient.exist_dataset_creation_job(datasetId)
         LOG.debug('Updating status in DB...')
         dbdatasets.setDatasetCreationStatus(datasetId, "pending", "Relaunching dataset creation job...")
         LOG.debug('Relaunching dataset creation job in k8s...')
@@ -1924,6 +1933,7 @@ def deleteProject(code):
         return setErrorResponse(401, "unauthorized user")
 
     try:
+        _checkPropertyAsString('code', code, min_length=2, max_length=20, only_alphanum_or_dash=True)
         with DB(CONFIG.db) as db:
             dbprojects = DBProjectsOperator(db)
             if not dbprojects.existsProject(code):
@@ -1959,6 +1969,7 @@ def deleteProject(code):
 
         LOG.debug('Project successfully removed.')
         bottle.response.status = 204
+    except WrongInputException as e: return setErrorResponse(400, str(e))
     except (k8s.K8sException, k8s.WrongTemplateException) as e:
         LOG.exception(e)
         return setErrorResponse(500, "Error launching on event job: " + str(e))
@@ -2574,7 +2585,7 @@ def getUnknown(any_path):
 
 # static files (any route that ends with '.' + known extension, including subpaths)
 # To avoid conflicts, static files prefixed with /web/
-@app.route('/web/<file_path:re:.*\.(html|js|json|txt|map|css|jpg|png|gif|ico|svg|pdf)>', method='GET')
+@app.route('/web/<file_path:re:.*\\.(html|js|json|txt|map|css|jpg|png|gif|ico|svg|pdf)>', method='GET')
 def getStaticFileWeb(file_path):
     if CONFIG is None: raise Exception()
     LOG.debug("Received %s %s" % (bottle.request.method, bottle.request.path))

@@ -2,6 +2,7 @@ import subprocess
 import shlex
 import urllib.parse
 from PIL import Image, UnidentifiedImageError
+from pathlib import Path
 
 def execute_cmd(cmd_string, fetch=True):
     '''
@@ -51,4 +52,13 @@ def resize_and_encode_logo_file_to_png(originFilePath, destinationFilePath, imag
         SIZE = imageSize, imageSize
         image.thumbnail(SIZE)
         image.save(destinationFilePath, 'PNG')
+
+def checkPath(basePath: str, relativePath: str):
+    ''' Ensures relativePath is in fact a subpath of basePath. 
+        This is to avoid a malicious user try to access system directories with "..", absolute paths like "/etc" or symbolic links. 
+        Returns True if OK, and False if wrong path.
+    '''
+    base = Path(basePath).resolve()  # Resolve symbolic links and returns absolute path
+    path = (base / relativePath).resolve()
+    return (base in path.parents)
 

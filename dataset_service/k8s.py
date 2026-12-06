@@ -182,12 +182,14 @@ class K8sClient:
         creationJobs = []
         try:
             jobList = API.list_namespaced_job(self.namespace, label_selector="job-type="+USER_MANAGEMENT_JOB_TYPE_LABEL+", username="+username)
+            if not isinstance(jobList, client.V1JobList) or not isinstance(jobList.items, list): raise K8sException()
             for j in jobList.items:
                 #if str(j.metadata.name).startswith(USER_CREATION_JOB_PREFIX + username + "-"):
                 creationJobs.append({
                     "creationDate": j.metadata.creation_timestamp.isoformat(),
                     "name": j.metadata.name,
-                    "uid": j.spec.selector.match_labels["batch.kubernetes.io/controller-uid"],  # j.metadata.labels["controller-uid"]
+                    #"uid": j.spec.selector.match_labels["batch.kubernetes.io/controller-uid"],  # j.metadata.labels["controller-uid"]
+                    "uid": j.spec.template.metadata.labels["controller-uid"],
                     "status": str(self._get_state_of_job(j).value)
                 })
             creationJobs.sort(key=lambda x:x["creationDate"], reverse=True)
@@ -211,7 +213,9 @@ class K8sClient:
             if pod.status.phase == 'Unknown': return None
             if pod.status.phase  == 'Pending': return "[There is not any output yet, the pod status is pending, try refreshing in few seconds.]"
             limit_bytes = 1024 * 1024  # 1MB
-            return API.read_namespaced_pod_log(pod_name, self.namespace, limit_bytes=limit_bytes)
+            logs = API.read_namespaced_pod_log(pod_name, self.namespace, limit_bytes=limit_bytes)
+            if logs is None: return None
+            return str(logs)
         except ApiException as e:
             logging.root.error("Exception when calling k8s API -> get_user_creation_job_logs: %s\n" % e)
             raise e

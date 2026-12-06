@@ -288,7 +288,7 @@ def collectMetadata(dataset, datalake_mount_path, eformsFilePath, skip_subprojec
     diagnosisYearNullCount = 0
     seriesTagsList = set()
     totalSizeInBytes = 0
-    subjects = eform.Eforms(eformsFilePath)
+    subjects = eform.Eforms(eformsFilePath, eform.KnownTypes.CHAIMELEON)
     subprojectId = None
     for study in dataset["studies"]:
         studiesCount += 1
@@ -304,9 +304,9 @@ def collectMetadata(dataset, datalake_mount_path, eformsFilePath, skip_subprojec
 
         if not skip_subproject_id_security_check:
             # check all the studies are from the same subproject
-            if subprojectId is None:  # First study with that item included
+            if subprojectId is None:  # this is the first study with that item included
                 subprojectId = study["subprojectId"]
-            else:   # the item is included in other studies, let's check if the value is the same
+            else:   # the item has been included in other studies, let's check if the value is the same
                 if study["subprojectId"] != subprojectId:
                     raise Exception("The subprojectId '%s' in study '%s'" % (study["subprojectId"], study['pathInDatalake'])
                                     +" differs from the subprojectId '%s' in other studies." % (subprojectId))

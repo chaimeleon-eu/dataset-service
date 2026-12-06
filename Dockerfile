@@ -57,7 +57,7 @@ COPY requirements.txt ${MAIN_DIR}/
 RUN pip install --no-cache-dir --break-system-packages -r requirements.txt
 
 # Copy the rest of files
-COPY start_dataset_service.py start_dataset_creation_job.py requirements.txt api-docs/API-reference-v1.yaml VERSION README.md LICENSE ${MAIN_DIR}/
+COPY start_dataset_service.py start_dataset_creation_job.py api-docs/API-reference-v1.yaml VERSION README.md LICENSE ${MAIN_DIR}/
 COPY dataset_service/ ${MAIN_DIR}/dataset_service
 COPY etc/dataset-service.default.yaml ${MAIN_DIR}/etc/
 COPY --from=build-apidoc /spec/redoc-static.html /var/www/api-doc/index.html

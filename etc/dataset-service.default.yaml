@@ -44,14 +44,14 @@ auth:
       # Also note that the following roles must be added to the service account roles 
       # (and also in the "dedicated scope" of the client if "full scope" is not enabled): 
       #   "realm-management/query-groups", "realm-management/query-users", 
-      #   "realm-management/view-users", "realm-management/view-clients".
+      #   "realm-management/view-users", "realm-management/manage-users", "realm-management/view-clients".
     client_id_to_request_user_tokens: "dataset-explorer"
       # The id of the public client used to get user tokens (impersonation).
       # This is when the caller is trusted (e.j: the k8s operator), it uses a service account to authenticate itself,
       # but a user token is required for the operation (i.e to check the access of a user to a dataset: 
       # the user token is required to obtain the roles and projects). So the token will be get for that user in that client.
     parent_group_of_project_groups: "/PROJECTS"
-      # Whener a new project is created, a new group will be automatically created in the auth service within this parent group.
+      # Whenever a new project is created, a new group will be automatically created in the auth service within this parent group.
       # That way, when a user is joined to a project, in fact it is added to the group, 
       # and so that group will appear in the user's auth token.
       # The group name will be the project code prefixed with auth.token_validation.project_group_prefix.
@@ -102,7 +102,6 @@ logos:  # These are the parameters for logos management (currently logos for pro
     # The limit of file size to be uploaded to set the logo.
 
 self: 
-  name: "dataset-service"
   host: "0.0.0.0"
   port: 11000
   root_url: "https://chaimeleon-eu.i3m.upv.es/dataset-service"
@@ -148,7 +147,7 @@ self:
     # The files transferred should be organized in directories like: 
     # datalake_mount_path/datalake_external_subpath/dataset_name/subject_name/study_name/series_name/images
     # Once the transference ends, an admin user should request a POST /api/datasets?external=true,
-    # and so an external dataset is created in the database and in datasets_mount_path, 
+    # and then the external dataset is created in the database and in datasets_mount_path, 
     # and the studies there will be symbolic links to the transferred files in datalake_external_subpath.
   external_datasets_project_code: "EXTERNAL-DATASETS"
     # It is a special project code assigned to external datasets. 

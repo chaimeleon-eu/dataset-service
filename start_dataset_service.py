@@ -7,16 +7,16 @@ import threading
 import time
 
 import dataset_service.RESTServer as RESTServer
-from dataset_service.config import load_config
+from dataset_service.config import Config, load_config
 from dataset_service.logger import config_logger
 from dataset_service import __version__, __appname__
 
 THREAD = None
 
-def start_daemon(CONFIG):
+def start_daemon(config: Config):
     global THREAD
     logging.root.info( '------------- Starting %s v%s -------------' % (__appname__, __version__))
-    THREAD = threading.Thread(target=RESTServer.run, args=(CONFIG.self.host, CONFIG.self.port, CONFIG))
+    THREAD = threading.Thread(target=RESTServer.run, args=(config.self.host, config.self.port, config))
     THREAD.daemon = True
     THREAD.start()
     while THREAD.is_alive():

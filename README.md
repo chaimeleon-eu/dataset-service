@@ -435,21 +435,11 @@ $ curl -i -H "devToken: SECRET-TOKEN" -F zip=@"build.zip" "https://chaimeleon-eu
 
 ## Deployment
 
-```
-set IMAGE_NAME=harbor.chaimeleon-eu.i3m.upv.es/chaimeleon-services/dataset-service-backend
-set /p IMAGE_TAG=< VERSION
-```
+### Build and upload the image
 
-### Build the image
-```
-docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
-```
-### Upload the image
-```
-docker login -u registryUser harbor.chaimeleon-eu.i3m.upv.es
-docker push %IMAGE_NAME%:%IMAGE_TAG%
-docker logout harbor.chaimeleon-eu.i3m.upv.es
-```
+There is a win script: `build-image-and-push.cmd`.
+You can change there the image repository and name as the destination to upload.
+The tag for the image is taken from the file `VERSION`.
 
 ### Deploy with Kubernetes
 

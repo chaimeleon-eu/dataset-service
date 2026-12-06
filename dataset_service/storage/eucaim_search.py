@@ -86,7 +86,7 @@ def _searchConditionStringToSQL(sr, key_translated, db_column, translate) -> sql
             try: 
                 value_translated.append(translate(s))
             except Exception as e:   # capture, warn and continue with the rest of items
-                logging.root.warn("Unknown value item '%s' in condition with key '%s' (%s)." % (s, sr['key'], key_translated))
+                logging.root.warning("Unknown value item '%s' in condition with key '%s' (%s)." % (s, sr['key'], key_translated))
     elif sr['type'] in ["EQUALS","NOT_EQUALS","CONTAINS"]:
         _ensureValueIsStr(sr, key_translated)
         try:
@@ -176,7 +176,7 @@ def _searchRequestToSQL(sr: dict) -> tuple[sql.Composable, bool]:
                 res = _searchConditionStringToSQL(sr, 'Manufacturer', 'series.manufacturer', eucaim_formats.getManufacturer)
             else: raise SearchValidationException("Unkown key '%s' in condition." % sr['key'])
         except SearchValidationException as e:
-            logging.root.warn(str(e))
+            logging.root.warning(str(e))
             res = sql.SQL("FALSE")
         # Modality, body part and manufacturer are properties of series
         isSeriesCondition = (sr['key'] in ['RID10311', 'SNOMEDCT123037004', 'C25392'])

@@ -142,7 +142,6 @@ class Config:
 
     class Self:
         def __init__(self, config: dict):
-            self.name = config["name"]
             self.host = config["host"]
             self.port = config["port"]
             self.root_url = config["root_url"]

@@ -95,7 +95,7 @@ class datasetHashesOperator:
         if newSeriesHash is None: return None   # the process has been stopped
         # let's take the chance to warn if the hash has been altered since last time calculated (outdated cache)
         if seriesHash != None and base64.b64encode(newSeriesHash) != base64.b64encode(seriesHash): 
-            logging.root.warn('Altered SHA of series (in residual cache): %s' % seriesDirName)
+            logging.root.warning('Altered SHA of series (in residual cache): %s' % seriesDirName)
         # Anotate the new hash or refresh the last time calculated
         with DB(self.dbconfig) as db:
             DBDatasetsOperator(db).setSeriesHashCache(studyId, seriesDirName, newSeriesHash, datetime.now())

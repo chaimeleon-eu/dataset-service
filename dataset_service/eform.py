@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from enum import Enum
 
 class Eform:
     diagnosisYear = None
@@ -7,6 +8,7 @@ class Eform:
     ageUnit = None
     sex = None
 
+class ChaimeleonEform(Eform):
     def __init__(self, eform):
         if not "pages" in eform or not isinstance(eform["pages"], list): return None
         for page in eform["pages"]:
@@ -40,13 +42,20 @@ class Eform:
                         self.sex = sex
                     except: pass
 
+class KnownTypes(Enum):
+    CHAIMELEON = 'chaimeleon'
+
 class Eforms:
-    def __init__(self, eformsFilePath):
+    def __init__(self, eformsFilePath, knownType: KnownTypes):
         with open(eformsFilePath, 'rb') as f:
             contentBytes = f.read()
         subjectsList = json.loads(contentBytes)
         self.subjects = dict([ (subject["subjectName"], subject["eForm"]) for subject in subjectsList ])
+        self.type = knownType
 
     def getEform(self, subjectName) -> Eform:
-        return Eform(self.subjects[subjectName])
+        if type == KnownTypes.CHAIMELEON:
+            return ChaimeleonEform(self.subjects[subjectName])
+        else:
+            return Eform()
 

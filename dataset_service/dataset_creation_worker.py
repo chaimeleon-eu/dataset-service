@@ -1,7 +1,6 @@
 import os
 import logging
 import time
-from pathlib import Path
 import json
 from .auth import AuthClient, LoginException
 from .storage import DB, DBDatasetsOperator, DBProjectsOperator
@@ -9,6 +8,7 @@ from .hash import datasetHashesOperator
 from .config import Config
 from . import dataset as dataset_file_system
 from . import tracer
+from . import utils
 
 class WrongInputException(Exception): pass
 
@@ -79,11 +79,9 @@ class dataset_creation_worker:
         ''' Ensures relativePath is in fact a subpath of basePath. Raises an exception if wrong path.
             This is to avoid a malicious user try to access system directories with "..", absolute paths like "/etc" or symbolic links.
         '''
-        base = Path(basePath).resolve()  # Resolve symbolic links and returns absolute path
-        path = (base / relativePath).resolve()
-        if not base in path.parents:
+        if utils.checkPath(basePath, relativePath) == False:
             raise WrongInputException("Wrong path: " + str(relativePath))
-        
+    
     def _checkStudiesPaths(self, datasetDirPath, studies):
         if self.config.self.datalake_mount_path != '':
             for study in studies:
@@ -100,12 +98,12 @@ class dataset_creation_worker:
             for serie in study["series"]:
                 seriePathInDatalake = os.path.join(self.config.self.datalake_mount_path, study['pathInDatalake'], serie['folderName'])
                 if not os.path.exists(seriePathInDatalake):
-                    self.log.warn("The directory '%s' does not exist. That series will not be included in the dataset." % seriePathInDatalake)
+                    self.log.warning("The directory '%s' does not exist. That series will not be included in the dataset." % seriePathInDatalake)
                     seriesToDelete.append(serie)
             for serie in seriesToDelete: 
                 study["series"].remove(serie)
             if len(study["series"]) == 0:
-                self.log.warn("The study with id '%s' does not have any series. It will not be included in the dataset." % study["studyId"])
+                self.log.warning("The study with id '%s' does not have any series. It will not be included in the dataset." % study["studyId"])
                 studiesToDelete.append(study)
         for study in studiesToDelete:
             studies.remove(study)
@@ -143,7 +141,7 @@ class dataset_creation_worker:
             tracerClient = tracer.Tracer(authClient, self.config.tracer)
         try:
             if self.config.self.datasets_mount_path == '':
-                self.log.warn("datasets_mount_path is empty: there is nothing to do by this job.")
+                self.log.warning("datasets_mount_path is empty: there is nothing to do by this job.")
                 self._endProgress()
                 return
 
