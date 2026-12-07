@@ -167,15 +167,18 @@ class Tracer:
             #response = json.loads(msg)
             #print(response)
 
-    def getOriginalResourcesFromTracer(self, datasetId):
-        connection = self._get_connection()
+    def getTraces(self, datasetId, connection = None, skip = 0, limit = 20, userAction = ""):
+        if connection is None: connection = self._get_connection()
         headers = {}
         headers['Authorization'] = 'bearer ' + self.authClient.get_token()
         payload = ""
         # get original resources from Tracer
         logging.root.debug('Getting trace from Tracer (datsetId: %s)...' % datasetId)
+        userActionParam = "" if userAction == "" else "&userAction=" + userAction
+        skipParam = "&skip=" + str(skip)
+        limitParam = "&limit=" + str(limit)
         try:
-            connection.request("GET", self.api_path + "/traces/?datasetId=" + datasetId + "&userAction=CREATE_DATASET", payload, headers)
+            connection.request("GET", self.api_path + "/traces/?datasetId=" + datasetId + userActionParam + skipParam + limitParam, payload, headers)
             res = connection.getresponse()
             httpStatusCode = res.status
             msg = res.read()  # whole response must be readed in order to do more requests using the same connection
@@ -186,14 +189,35 @@ class Tracer:
             logging.root.error('Tracer error. Code: %d %s' % (httpStatusCode, res.reason))
             raise TraceException('Internal server error: tracer call failed.')
         logging.root.debug('Tracer call success.')
-        response = json.loads(msg)
+        result = json.loads(msg)
+        records = []
+        for r in result["data"]:
+            rout = { "id": str(r["id"]),
+                     "creationTime": str(r["createdAt"]) + "+00:00",  # add time zone, tracer always returns UTC+0
+                     "userUid": str(r["userId"]),
+                     "action": str(r["userAction"])}
+            if "details" in r: 
+                rout["details"] = str(r["details"])
+            records.append(rout)
+        return { "total": result["total"],
+                 "returned": len(result["data"]),
+                 "skipped": skip,
+                 "limit": limit,
+                 "list": records }
+
+    def getOriginalResourcesFromTracer(self, datasetId):
+        connection = self._get_connection()
+        response = self.getTraces(datasetId, connection, userAction="CREATE_DATASET")
         try:
-            trace = response['data'][0]
+            trace = response['list'][0]
             traceId = trace['id']
         except (Exception) as e:
             logging.root.error('Tracer response unexpected: %s' % (response))
             raise TraceException('Internal server error: tracer response unexpected.')
 
+        headers = {}
+        headers['Authorization'] = 'bearer ' + self.authClient.get_token()
+        payload = ""
         logging.root.debug('Getting details of trace %s from Tracer...' % traceId)
         connection.request("GET", self.api_path + "/traces/" + traceId, payload, headers)
         try:

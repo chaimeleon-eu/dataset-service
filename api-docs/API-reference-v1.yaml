@@ -440,7 +440,7 @@ paths:
         Deletes a dataset in the system. 
         Normal users only can delete a dataset when it is still being created (or ended with error) (i.e. "creating" flag is true). 
         Once created it can be used, and this usage will be traced, so it cannot be deleted (the deletion would hide the usage), but it can be invalidated instead.
-        Check if "allowedActionsForTheUser" contains "delete" to know if the user can delete.
+        Check if "allowedActionsForTheUser" contains "delete" to know if this operation is available for the user.
       parameters:
         - name: id
           description: "The id of the dataset to delete."
@@ -666,6 +666,70 @@ paths:
       responses:
         '204':
           description: "successful operation"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /datasets/{id}/history:
+    get:
+      tags: [datasets]
+      summary: List traced events related with a dataset
+      operationId: getDatasetHistory
+      description: |
+        Returns the list of traced events related with a dataset specified by its id.
+        Check if "allowedActionsForTheUser" contains "viewHistory" to know if this operation is available for the user.
+      parameters:
+        - name: id
+          description: The id of the dataset.
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: skip
+          description: "(Optional, default=0) Number of records to skip for pagination."
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+        - name: limit
+          description: "(Optional, default=30) Maximum number of records to return (records per page), value of 0 means no limit."
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+      responses:
+        '200':
+          description: "successful operation"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    format: int32
+                    description: "Total of records."
+                  returned:
+                    type: integer
+                    format: int32
+                    description: "Number of records returned (can be lower than total because of skip and limit params)."
+                  skipped:
+                    type: integer
+                    format: int32
+                    description: "Number of records skipped from the beginning (as requested)."
+                  limit:
+                    type: integer
+                    format: int32
+                    description: "Limit of records fixed by the request (usually the page size)."
+                  list:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DatasetHistoryRecord'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1523,7 +1587,7 @@ paths:
         Only empty projects (without datasets) can be deleted.
         If there are datasets in the project, they should be tried to be deleted previously.
         If there are subprojects in the project, they will be deleted.
-        Check if "allowedActionsForTheUser" contains "delete" to know if the user can delete.
+        Check if "allowedActionsForTheUser" contains "delete" to know if this operation is available for the user.
       parameters:
         - name: code
           in: path
@@ -2295,6 +2359,7 @@ components:
              * `restartCreation` - To do a POST /datasets/{id}/restartCreation.
              * `readjustFilePermissions` - To do a POST /datasets/{id}/readjustFilePermissions.
              * `recollectMetadata` - To do a POST /datasets/{id}/recollectMetadata.
+             * `viewHistory` - To do a GET /datasets/{id}/history
              * `viewAccessHistory` - To do a GET /datasets/{id}/accessHistory
              * `manageACL` - To do any operation in /datasets/{id}/acl and /datasets/{id}/acl/{username}
           example: ["use", "checkIntegrity"]
@@ -2757,7 +2822,7 @@ components:
           type: string
           minLength: 3
           maxLength: 128
-          description: "The name of the user wich accessed the dataset."
+          description: "The name of the user who accessed the dataset."
           example: "James Gordon"
         accessType:
           type: string
@@ -2816,6 +2881,29 @@ components:
           description: "The image used for the container."
           example: "training"
 
+    DatasetHistoryRecord:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "eb7756a5-f0d0-465a-80e5-232ea5fe06fe"
+        creationTime:
+          type: string
+          format: date-time
+          description: "Date and time when the record was created (the event on dataset occurred)."
+          example: '2023-09-19T09:52:13.001Z'
+        userUid:
+          type: string
+          description: The unique ID of the user. Usually it is the ID from the auth service.
+        action:
+          type: string
+          description: The action traced.
+          example: "UPDATE_DATASET"
+        details:
+          type: string
+          description: (Optional) Some actions have details.
+          example: "RELEASE"
     ErrorResponse:
       type: object
       properties:

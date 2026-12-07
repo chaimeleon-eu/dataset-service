@@ -1500,6 +1500,34 @@ def deleteDataset(id):
     LOG.debug('Dataset successfully removed.')
     bottle.response.status = 204
 
+@app.route('/api/datasets/<id>/history', method='GET')
+def getDatasetHistory(id):
+    if CONFIG is None or not isinstance(bottle.request.query, bottle.FormsDict): raise Exception()
+    LOG.debug("Received %s %s" % (bottle.request.method, bottle.request.path))
+    ret = getTokenFromAuthorizationHeader()
+    if isinstance(ret, str): return ret  # return error message
+    user = authorization.User(ret)
+    if user.isUnregistered():
+        return setErrorResponse(401, "unauthorized user")
+
+    datasetId = id
+    skip = int(bottle.request.query['skip']) if 'skip' in bottle.request.query else 0
+    limit = int(bottle.request.query['limit']) if 'limit' in bottle.request.query else 30
+    if skip < 0: skip = 0
+    if limit < 0: limit = 0
+
+    with DB(CONFIG.db) as db:
+        dbdatasets = DBDatasetsOperator(db)
+        dataset = dbdatasets.getDataset(datasetId)
+        if dataset is None or TRACER_CLIENT is None: return setErrorResponse(404, "not found")
+        _addAdditionalInfoToDataset(dataset, dbdatasets)
+        if not user.canViewDatasetHistory(dataset):
+            return setErrorResponse(401, "unauthorized user")
+
+    history = TRACER_CLIENT.getTraces(datasetId, skip=skip, limit=limit)
+    bottle.response.content_type = "application/json"
+    return json.dumps(history)
+
 
 @app.route('/api/licenses', method='GET')
 def getLicenses():

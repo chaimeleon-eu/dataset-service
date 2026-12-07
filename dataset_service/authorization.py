@@ -110,7 +110,10 @@ class User:
         # superadmin always can view
         if self._token != None and User.roles.superadmin_datasets in self._token["appRoles"]: return True
         # otherwise only if the user is in dataset's project can see the dataset's extra details
-        return (datasetProject in self.getProjects())   
+        return (datasetProject in self.getProjects())
+
+    def canViewDatasetHistory(self, dataset):
+        return self.canModifyDataset(dataset)
 
     def canUseDataset(self, dataset, datasetACL):
         # Essential conditions
@@ -189,6 +192,8 @@ class User:
             allowedActions.append("readjustFilePermissions")
         if self.canRecollectMetadataOfDatasets():
             allowedActions.append("recollectMetadata")
+        if self.canViewDatasetHistory(dataset):
+            allowedActions.append("viewHistory")
         if self.canAdminDatasetAccesses():
             allowedActions.append("viewAccessHistory")
         if self.canManageACL(dataset):
